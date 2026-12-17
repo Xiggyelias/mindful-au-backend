@@ -464,6 +464,11 @@ class PeerSupportController extends Controller
             return response()->json(['message' => 'Unauthorized. This spatial lounge is exclusively for the assigned peer counselor and student.'], 403);
         }
 
+        $validated = $request->validate([
+            'avatar' => 'sometimes|string|in:dino-green,dino-blue,dino-red,fox-amber,owl-violet,panda-emerald',
+            'explicit_avatar' => 'sometimes|boolean',
+        ]);
+
         $roomName = "spatial-session-{$session->id}";
         $role = $isPeer ? 'peer_counselor' : 'student';
 
@@ -479,6 +484,22 @@ class PeerSupportController extends Controller
         $partnerName = $isPeer ? $studentName : $peerName;
         $partnerId = $isPeer ? (int) $session->student_id : (int) $session->peer_counselor_id;
         $partnerRole = $isPeer ? 'student' : 'peer_counselor';
+
+        $avatarsCacheKey = "spatial_lounge_avatars_{$session->id}";
+        $cachedAvatars = Cache::get($avatarsCacheKey, []);
+        if (! is_array($cachedAvatars)) {
+            $cachedAvatars = [];
+        }
+        $myAvatarDefault = $isPeer ? 'dino-blue' : 'dino-green';
+        $partnerAvatarDefault = $isPeer ? 'dino-green' : 'dino-blue';
+
+        if (! empty($validated['avatar']) && ! empty($validated['explicit_avatar'])) {
+            $cachedAvatars[(int) $user->id] = $validated['avatar'];
+            Cache::put($avatarsCacheKey, $cachedAvatars, now()->addHours(6));
+        }
+
+        $myAvatar = (string) ($cachedAvatars[(int) $user->id] ?? $myAvatarDefault);
+        $partnerAvatar = (string) ($cachedAvatars[$partnerId] ?? $partnerAvatarDefault);
 
         $token = null;
         if ($livekit->isConfigured()) {
@@ -499,7 +520,7 @@ class PeerSupportController extends Controller
                 'identity' => LiveKitService::loungeIdentity((int) $user->id, $role),
                 'name' => $myName,
                 'role' => $role,
-                'avatar' => $isPeer ? 'dino-blue' : 'dino-green',
+                'avatar' => $myAvatar,
                 'initial_x' => $isPeer ? 400 : 600,
                 'initial_y' => 320,
             ],
@@ -508,7 +529,7 @@ class PeerSupportController extends Controller
                 'identity' => LiveKitService::loungeIdentity($partnerId, $partnerRole),
                 'name' => $partnerName,
                 'role' => $partnerRole,
-                'avatar' => $isPeer ? 'dino-green' : 'dino-blue',
+                'avatar' => $partnerAvatar,
                 'initial_x' => $isPeer ? 600 : 400,
                 'initial_y' => 320,
             ],
