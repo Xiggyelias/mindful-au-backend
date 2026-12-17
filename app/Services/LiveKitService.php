@@ -105,7 +105,7 @@ class LiveKitService
      */
     public function mintLoungeToken(string $roomName, int $userId, string $name, string $role, int $ttlSeconds = 7200): string
     {
-        $identity = $role.'-'.$userId;
+        $identity = self::loungeIdentity($userId, $role);
 
         $tokenOptions = (new AccessTokenOptions)
             ->setIdentity($identity)
@@ -138,6 +138,19 @@ class LiveKitService
         ]);
 
         return $token;
+    }
+
+    /**
+     * Canonical participant identity for a spatial lounge.
+     *
+     * This is the single id used by BOTH transports (the LiveKit room identity and the
+     * Supabase Realtime presence/broadcast key). Both sides must agree, otherwise a
+     * participant appears twice in the meadow and their audio node is keyed under an id
+     * that position updates never reach — which silently disables spatial attenuation.
+     */
+    public static function loungeIdentity(int $userId, string $role): string
+    {
+        return $role.'-'.$userId;
     }
 
     /** Deterministic room name per appointment — shared by both participants. */

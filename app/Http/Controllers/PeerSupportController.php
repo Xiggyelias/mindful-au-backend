@@ -291,6 +291,7 @@ class PeerSupportController extends Controller
                 'room' => $roomName,
                 'user' => [
                     'id' => (int) $user->id,
+                    'identity' => LiveKitService::loungeIdentity((int) $user->id, $role),
                     'name' => $alias,
                     'role' => $role,
                     'avatar' => $validated['avatar'] ?? 'dino-green',
@@ -314,6 +315,7 @@ class PeerSupportController extends Controller
             'room' => $roomName,
             'user' => [
                 'id' => (int) $user->id,
+                'identity' => LiveKitService::loungeIdentity((int) $user->id, $role),
                 'name' => $alias,
                 'role' => $role,
                 'avatar' => $validated['avatar'] ?? 'dino-green',
@@ -492,6 +494,9 @@ class PeerSupportController extends Controller
             'session_id' => (int) $session->id,
             'user' => [
                 'id' => (int) $user->id,
+                // Canonical lounge identity — matches the LiveKit room identity so the
+                // client keys presence, data-channel moves and audio nodes under one id.
+                'identity' => LiveKitService::loungeIdentity((int) $user->id, $role),
                 'name' => $myName,
                 'role' => $role,
                 'avatar' => $isPeer ? 'dino-blue' : 'dino-green',
@@ -500,6 +505,7 @@ class PeerSupportController extends Controller
             ],
             'assigned_partner' => [
                 'id' => $partnerId,
+                'identity' => LiveKitService::loungeIdentity($partnerId, $partnerRole),
                 'name' => $partnerName,
                 'role' => $partnerRole,
                 'avatar' => $isPeer ? 'dino-green' : 'dino-blue',
