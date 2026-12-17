@@ -347,15 +347,25 @@ class PeerSupportController extends Controller
             'requested_at' => now()->toIso8601String(),
         ], now()->addHours(6));
 
-        // Create an in-chat invitation message
-        $inviteText = '🌿 Heart-to-Heart Spatial Lounge opened. Click "Join Spatial Lounge" to talk in our private 2D audio meadow.';
-        Message::create([
-            'session_id' => $session->id,
-            'case_id' => $session->id,
-            'sender_id' => $user->id,
-            'sender_role' => 'peer_counselor',
-            'content' => $inviteText,
-        ]);
+        // Only post a new in-chat invitation if one wasn't already sent recently,
+        // avoiding duplicate stacked invite bubbles when reopening or re-linking.
+        $recentInvite = Message::query()
+            ->where('session_id', $session->id)
+            ->where('sender_id', $user->id)
+            ->where('content', 'like', '%Heart-to-Heart Spatial Lounge opened%')
+            ->where('created_at', '>=', now()->subMinutes(5))
+            ->exists();
+
+        if (! $recentInvite) {
+            $inviteText = 'Heart-to-Heart Spatial Lounge opened. Click "Enter Spatial Lounge" to talk in our private 2D audio meadow.';
+            Message::create([
+                'session_id' => $session->id,
+                'case_id' => $session->id,
+                'sender_id' => $user->id,
+                'sender_role' => 'peer_counselor',
+                'content' => $inviteText,
+            ]);
+        }
 
         return response()->json([
             'success' => true,
