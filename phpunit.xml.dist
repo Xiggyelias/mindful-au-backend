@@ -20,6 +20,17 @@
     <php>
         <env name="APP_ENV" value="testing"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
+        <!-- config/cache.php reads CACHE_STORE first and only then CACHE_DRIVER. The .env of
+             this project sets CACHE_STORE=file, so setting CACHE_DRIVER alone left the suite
+             running against the persistent file cache: rate-limit counters and any other
+             cached state leaked between tests and between whole runs, making results depend
+             on what ran before and how recently. Both keys are set here. -->
+        <!-- The readiness check is about the endpoint's logic, not about how full the
+             disk of whatever machine runs the suite happens to be. Without this the test
+             fails on any build agent below the threshold. -->
+        <env name="HEALTH_MIN_DISK_FREE_PERCENT" value="0"/>
+        <env name="HEALTH_DISK_CACHE_SECONDS" value="0"/>
+        <env name="CACHE_STORE" value="array"/>
         <env name="CACHE_DRIVER" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>

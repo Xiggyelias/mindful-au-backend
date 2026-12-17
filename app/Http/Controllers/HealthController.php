@@ -152,8 +152,10 @@ class HealthController extends Controller
     private function checkDisk(): array
     {
         $path = storage_path();
-        $requiredPercent = max(0, (float) env('HEALTH_MIN_DISK_FREE_PERCENT', 5));
-        $cacheSeconds = max(0, (int) env('HEALTH_DISK_CACHE_SECONDS', 15));
+        // Via config(), not env(): env() returns null once config is cached in production,
+        // which silently reverted both of these to their defaults.
+        $requiredPercent = max(0, (float) config('health.min_disk_free_percent', 5));
+        $cacheSeconds = max(0, (int) config('health.disk_cache_seconds', 15));
 
         if ($cacheSeconds > 0) {
             $cacheKey = 'health:disk:status:'.md5($path.'|'.$requiredPercent);
