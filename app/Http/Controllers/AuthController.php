@@ -9,7 +9,9 @@ use App\Models\PersonalAccessToken;
 use App\Models\Profile;
 use App\Models\User;
 use App\Models\UserRole;
+use App\Models\LegalAcceptance;
 use App\Models\UserTwoFactorMethod;
+use App\Services\LegalConsentService;
 use App\Services\TokenSessionService;
 use App\Support\SafeEmail;
 use App\Support\SystemSettings;
@@ -25,7 +27,10 @@ class AuthController extends Controller
 {
     private const PRESENCE_TOUCH_INTERVAL_SECONDS = 15;
 
-    public function __construct(private readonly TokenSessionService $tokenSessionService) {}
+    public function __construct(
+        private readonly TokenSessionService $tokenSessionService,
+        private readonly LegalConsentService $legal,
+    ) {}
 
     public function register(Request $request): JsonResponse
     {
@@ -35,7 +40,36 @@ class AuthController extends Controller
             'full_name' => 'required|string|max:255',
             'id_number' => 'nullable|string|max:255|required_if:role,counselor,peer_counselor',
             'role' => 'required|in:student,counselor,peer_counselor',
+            // Legal gate. The client sends back the exact versions it displayed, so consent
+            // is always provably tied to the wording the person actually read.
+            'accepted_documents' => 'sometimes|array',
+            'accepted_documents.*.type' => 'required_with:accepted_documents|string|max:64',
+            'accepted_documents.*.version' => 'required_with:accepted_documents|string|max:32',
+            'age_attestation' => 'sometimes|in:adult,minor_with_guardian_consent',
+            'guardian_name' => 'nullable|string|max:255|required_if:age_attestation,minor_with_guardian_consent',
+            'guardian_email' => 'nullable|email:rfc|max:255|required_if:age_attestation,minor_with_guardian_consent',
         ]);
+
+        // Refuse the registration outright if a required agreement is missing or stale.
+        // Creating the account first and gating afterwards would leave an account on file
+        // that never consented to anything.
+        if ($this->legal->isAvailable()) {
+            $missing = $this->missingRegistrationConsents($validated);
+            if ($missing !== []) {
+                return response()->json([
+                    'message' => 'You must read and accept the current agreements to create an account.',
+                    'errors' => ['accepted_documents' => ['Missing or outdated agreements: '.implode(', ', $missing)]],
+                    'missing_documents' => $missing,
+                ], 422);
+            }
+
+            if (empty($validated['age_attestation'])) {
+                return response()->json([
+                    'message' => 'Please confirm your age before creating an account.',
+                    'errors' => ['age_attestation' => ['An age confirmation is required.']],
+                ], 422);
+            }
+        }
 
         $normalizedEmail = $this->normalizeEmail($validated['email']);
 
@@ -98,6 +132,25 @@ class AuthController extends Controller
             'approved' => $validated['role'] === 'student',
         ]);
 
+        // Record consent against the freshly created account, before any token is issued.
+        if ($this->legal->isAvailable()) {
+            if (! empty($validated['age_attestation'])) {
+                $this->legal->recordAgeAttestation(
+                    $user,
+                    $validated['age_attestation'],
+                    $validated['guardian_name'] ?? null,
+                    $validated['guardian_email'] ?? null
+                );
+            }
+
+            $this->legal->recordAcceptances(
+                $user,
+                array_column($validated['accepted_documents'] ?? [], 'type'),
+                $request,
+                LegalAcceptance::CONTEXT_REGISTRATION
+            );
+        }
+
         if (
             in_array($validated['role'], ['counselor', 'peer_counselor'], true)
             && SystemSettings::getBool('new_registrations', true)
@@ -147,6 +200,8 @@ class AuthController extends Controller
             'access_token' => $issuedToken->plainTextToken,
             'token_type' => 'bearer',
             'expires_in' => $this->tokenExpirySeconds(),
+            'legal' => $this->legal->consentState($user),
+            'legal_consent_required' => false,
         ], 201);
     }
 
@@ -271,6 +326,11 @@ class AuthController extends Controller
             'two_factor_setup_required' => $twoFactorState['setup_required'],
             'two_factor_verified' => $twoFactorState['verified'],
             'two_factor_token_verified' => $twoFactorState['token_verified'],
+            // Ship consent state with the session itself. Without it the client only learns
+            // about an outstanding agreement on a later round trip, which lets the dashboard
+            // paint first and the gate drop over it a moment later.
+            'legal' => $this->legal->consentState($user),
+            'legal_consent_required' => $this->legal->consentState($user)['required'],
         ], 200);
     }
 
@@ -329,6 +389,12 @@ class AuthController extends Controller
         $payload['two_factor_verified'] = $twoFactorState['verified'];
         $payload['two_factor_token_verified'] = $twoFactorState['token_verified'];
 
+        // Consent state travels with the user, so the client can raise the gate on the very
+        // first authenticated response instead of waiting for a write to be rejected.
+        $consent = $this->legal->consentState($user);
+        $payload['legal'] = $consent;
+        $payload['legal_consent_required'] = $consent['required'];
+
         return response()->json($payload);
     }
 
@@ -348,6 +414,35 @@ class AuthController extends Controller
             'status' => 'ok',
             'last_seen_at' => optional($user->last_seen_at)->toIso8601String(),
         ]);
+    }
+
+    /**
+     * Required agreements the registration payload did not cover, or covered with a version
+     * that is no longer current.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<int, string>
+     */
+    private function missingRegistrationConsents(array $validated): array
+    {
+        $required = $this->legal->requiredDocumentsForRole($validated['role']);
+        if ($required === []) {
+            return [];
+        }
+
+        $submitted = [];
+        foreach ($validated['accepted_documents'] ?? [] as $entry) {
+            $submitted[(string) ($entry['type'] ?? '')] = (string) ($entry['version'] ?? '');
+        }
+
+        $missing = [];
+        foreach ($required as $type => $document) {
+            if (($submitted[$type] ?? null) !== $document->version) {
+                $missing[] = $type;
+            }
+        }
+
+        return $missing;
     }
 
     private function ensureUserAccessRecords(User $user): void

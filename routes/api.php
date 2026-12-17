@@ -22,6 +22,7 @@ use App\Http\Controllers\EmergencyRequestController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\InstitutionAccountController;
 use App\Http\Controllers\IntakeController;
+use App\Http\Controllers\LegalController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\MlInsightsController;
 use App\Http\Controllers\NotificationController;
@@ -65,8 +66,13 @@ Route::post('/integrations/academic-risk/webhook', [AcademicRiskWebhookControlle
 
 Route::get('/push/vapid-public-key', [PushSubscriptionController::class, 'vapidPublicKey']);
 
+// Legal documents are deliberately public: a prospective user must be able to read the Terms,
+// the Privacy Notice and the Informed Consent before creating an account.
+Route::get('/legal/documents', [LegalController::class, 'index'])->middleware('throttle:60,1');
+Route::get('/legal/documents/{type}', [LegalController::class, 'show'])->middleware('throttle:60,1');
+
 // Protected routes (Sanctum)
-Route::middleware(['auth:sanctum', 'track.device_session', 'session.timeout', 'audit.admin', 'audit.access', 'counselor.2fa'])->group(function () {
+Route::middleware(['auth:sanctum', 'track.device_session', 'session.timeout', 'audit.admin', 'audit.access', 'counselor.2fa', 'legal.consent'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/refresh', [AuthController::class, 'refresh']);
     Route::get('/me', [AuthController::class, 'me']);
@@ -74,6 +80,14 @@ Route::middleware(['auth:sanctum', 'track.device_session', 'session.timeout', 'a
     Route::get('/auth/sessions', [AuthSessionController::class, 'index']);
     Route::delete('/auth/sessions/{sessionId}', [AuthSessionController::class, 'destroy']);
     Route::post('/auth/sessions/logout-others', [AuthSessionController::class, 'logoutOtherDevices']);
+    // Consent state + recording. These stay reachable while the consent gate is blocking
+    // everything else, otherwise a user could never clear the block.
+    Route::get('/legal/status', [LegalController::class, 'status']);
+    Route::post('/legal/consent', [LegalController::class, 'accept'])->middleware('throttle:30,1');
+    Route::get('/legal/acceptances', [LegalController::class, 'myAcceptances']);
+    // Saying no, and taking back a yes. Both record the decision and then sign the user out.
+    Route::post('/legal/decline', [LegalController::class, 'decline'])->middleware('throttle:30,1');
+    Route::post('/legal/withdraw', [LegalController::class, 'withdraw'])->middleware('throttle:10,1');
     Route::get('/auth/2fa/status', [CounselorTwoFactorController::class, 'status']);
     Route::post('/auth/2fa/setup', [CounselorTwoFactorController::class, 'setup'])->middleware('throttle:auth-login');
     Route::post('/auth/2fa/verify', [CounselorTwoFactorController::class, 'verify'])->middleware('throttle:auth-login');

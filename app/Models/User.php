@@ -24,6 +24,11 @@ class User extends Authenticatable
         'last_seen_at',
         'needs_assessment',
         'email_notifications_enabled',
+        'age_attestation',
+        'age_attested_at',
+        'guardian_name',
+        'guardian_email',
+        'guardian_consent_at',
     ];
 
     protected $hidden = [
@@ -38,6 +43,8 @@ class User extends Authenticatable
         'web_push_enabled' => 'boolean',
         'email_notifications_enabled' => 'boolean',
         'needs_assessment' => 'boolean',
+        'age_attested_at' => 'datetime',
+        'guardian_consent_at' => 'datetime',
     ];
 
     public function profile()
@@ -48,6 +55,11 @@ class User extends Authenticatable
     public function roles()
     {
         return $this->hasMany(UserRole::class);
+    }
+
+    public function legalAcceptances()
+    {
+        return $this->hasMany(LegalAcceptance::class);
     }
 
     public function hasRole(string $role): bool

@@ -14,6 +14,7 @@ use App\Http\Middleware\LogSlowHttpRequests;
 use App\Http\Middleware\PreventRequestsDuringMaintenance;
 use App\Http\Middleware\RedirectIfAuthenticated;
 use App\Http\Middleware\RequireCounselorTwoFactor;
+use App\Http\Middleware\RequireLegalConsent;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\StudentMiddleware;
@@ -89,6 +90,7 @@ class Kernel extends HttpKernel
         'audit.admin' => AuditAdminActions::class,
         'audit.access' => AuditDataAccess::class,
         'counselor.2fa' => RequireCounselorTwoFactor::class,
+        'legal.consent' => RequireLegalConsent::class,
         'verify.integration.signature' => VerifyIntegrationSignature::class,
     ];
 }
