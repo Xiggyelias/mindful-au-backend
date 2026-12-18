@@ -347,6 +347,10 @@ class PeerSupportController extends Controller
             'requested_at' => now()->toIso8601String(),
         ], now()->addHours(6));
 
+        // A fresh invitation supersedes any earlier decline, so the counselor's waiting
+        // panel stops reporting "declined" the moment they ask again.
+        Cache::forget("spatial_lounge_declined_{$session->id}");
+
         // Only post a new in-chat invitation if one wasn't already sent recently,
         // avoiding duplicate stacked invite bubbles when reopening or re-linking.
         $recentInvite = Message::query()
@@ -392,11 +396,13 @@ class PeerSupportController extends Controller
         }
 
         $loungeState = Cache::get("spatial_lounge_session_{$session->id}");
+        $declined = Cache::get("spatial_lounge_declined_{$session->id}");
 
         return response()->json([
             'session_id' => (int) $session->id,
             'active' => ! empty($loungeState['active']),
             'requested_at' => $loungeState['requested_at'] ?? null,
+            'declined_at' => $declined['declined_at'] ?? null,
             'is_peer_assigned' => $session->assigned_role === 'peer_counselor' && (int) $session->peer_counselor_id > 0,
             'can_request' => $isPeer && ! in_array((string) $session->status, ['completed', 'cancelled'], true),
         ]);
@@ -419,9 +425,23 @@ class PeerSupportController extends Controller
 
         Cache::forget("spatial_lounge_session_{$session->id}");
 
+        // The same endpoint serves two very different intents, and the counselor needs to
+        // be able to tell them apart: when the student clears the invitation they have
+        // declined it, so record that for the counselor's waiting panel. The counselor
+        // withdrawing their own invitation wipes the record instead.
+        if ($isStudent && ! $isPeer) {
+            Cache::put("spatial_lounge_declined_{$session->id}", [
+                'declined_at' => now()->toIso8601String(),
+                'declined_by' => (int) $user->id,
+            ], now()->addMinutes(30));
+        } else {
+            Cache::forget("spatial_lounge_declined_{$session->id}");
+        }
+
         return response()->json([
             'success' => true,
             'active' => false,
+            'declined' => $isStudent && ! $isPeer,
             'session_id' => (int) $session->id,
             'message' => 'Spatial lounge invitation cancelled successfully.',
         ]);
@@ -472,6 +492,20 @@ class PeerSupportController extends Controller
 
         if (! $isPeer && ! $isStudent) {
             return response()->json(['message' => 'Unauthorized. This spatial lounge is exclusively for the assigned peer counselor and student.'], 403);
+        }
+
+        // The meadow is the counselor's room to open. Until they have invited this
+        // student there is nothing for the student to join, and minting them a token
+        // anyway would let anyone who kept the URL walk into a counselor's private
+        // space uninvited. The UI gate alone is cosmetic; this is the real one.
+        if ($isStudent) {
+            $loungeState = Cache::get("spatial_lounge_session_{$session->id}");
+            if (empty($loungeState['active'])) {
+                return response()->json([
+                    'message' => 'This meadow is not open. Your peer counselor has not invited you in yet.',
+                    'code' => 'lounge_not_open',
+                ], 409);
+            }
         }
 
         $validated = $request->validate([
