@@ -5,9 +5,25 @@ Laravel REST API for student, staff, peer counselor, and admin workflows, includ
 Full cross-repo manual: `../CMS_MANUAL.md`  
 If this repository sits next to `mindful-au-frontend` under a shared parent, see also `../README.md` for a workspace overview.
 
+## Documentation
+
+Full documentation is in [`docs/`](docs/README.md) — start there.
+
+| | |
+| --- | --- |
+| Handover | [docs/HANDOVER.md](docs/HANDOVER.md) — what the University must do before go-live |
+| Deployment | [docs/INSTALLATION.md](docs/INSTALLATION.md) · [docs/CONFIGURATION.md](docs/CONFIGURATION.md) |
+| Running it | [docs/OPERATIONS.md](docs/OPERATIONS.md) · [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) · [docs/DISASTER-RECOVERY.md](docs/DISASTER-RECOVERY.md) |
+| Security & data | [docs/SECURITY.md](docs/SECURITY.md) · [docs/ACCESS-CONTROL.md](docs/ACCESS-CONTROL.md) · [docs/DATA-PROTECTION.md](docs/DATA-PROTECTION.md) |
+| Building on it | [docs/DEVELOPER-GUIDE.md](docs/DEVELOPER-GUIDE.md) · [docs/API-REFERENCE.md](docs/API-REFERENCE.md) · [docs/DATA-MODEL.md](docs/DATA-MODEL.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| For users | Role-by-role guides in the frontend repository's `docs/` |
+
+The sections below are a quick reference; the documents above are authoritative
+where the two differ.
+
 ## Requirements
 
-- PHP 8.1+
+- PHP 8.2+
 - Composer
 - Database: SQLite (default), MySQL/MariaDB, or PostgreSQL
 
